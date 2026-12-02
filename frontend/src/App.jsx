@@ -54,7 +54,41 @@ const [selectedImportNewsletter, setSelectedImportNewsletter] = useState("");
   const [loadingNewsletters, setLoadingNewsletters] = useState(false);
 
   const [selectedNewsletter, setSelectedNewsletter] = useState(null);
+// ==========================================
+// NEWSLETTER SECTION MANAGEMENT
+// ==========================================
 
+const [sections, setSections] = useState([]);
+
+const [showSectionsPanel, setShowSectionsPanel] =
+  useState(false);
+
+const [loadingSections, setLoadingSections] =
+  useState(false);
+
+const [newSectionName, setNewSectionName] =
+  useState("");
+
+const [creatingSection, setCreatingSection] =
+  useState(false);
+
+const [editingSectionId, setEditingSectionId] =
+  useState(null);
+
+const [editingSectionName, setEditingSectionName] =
+  useState("");
+
+const [updatingSection, setUpdatingSection] =
+  useState(false);
+
+const [deletingSectionId, setDeletingSectionId] =
+  useState(null);
+
+const [reorderingSections, setReorderingSections] =
+  useState(false);
+
+const [sectionMessage, setSectionMessage] =
+  useState("");
   // ==========================================
   // ARTICLES
   // ==========================================
@@ -232,7 +266,11 @@ const gmailRequestId = useRef(0);
       );
     }
 
-    return response.json();
+    if (response.status === 204) {
+  return null;
+}
+
+return response.json();
   }
 
   // ==========================================
@@ -591,7 +629,46 @@ async function loadAllNewsletters() {
       setCreatingNewsletter(false);
     }
   }
+// ==========================================
+// LOAD NEWSLETTER SECTIONS
+// ==========================================
 
+async function loadSections(newsletterId) {
+
+  if (!newsletterId) return;
+
+  setLoadingSections(true);
+  setSectionMessage("");
+
+  try {
+
+    const data = await authenticatedFetch(
+      `/api/newsletters/${newsletterId}/sections`
+    );
+
+    if (!Array.isArray(data)) {
+      throw new Error(
+        "Invalid response received while loading sections."
+      );
+    }
+
+    const sortedSections = [...data].sort(
+      (a, b) => a.position - b.position
+    );
+
+    setSections(sortedSections);
+
+  } catch (error) {
+
+    setSectionMessage(error.message);
+    setSections([]);
+
+  } finally {
+
+    setLoadingSections(false);
+
+  }
+}
   // ==========================================
   // LOAD ARTICLES
   // ==========================================
@@ -681,14 +758,32 @@ async function saveGeneratedArticle(article) {
   // OPEN NEWSLETTER
   // ==========================================
 
-  async function openNewsletter(newsletter) {
-    setSelectedNewsletter(newsletter);
-    setArticles([]);
-    setShowArticleForm(false);
-    setMessage("");
+async function openNewsletter(newsletter) {
 
-    await loadArticles(newsletter.id);
-  }
+  setSelectedNewsletter(newsletter);
+
+  // Reset article state
+  setArticles([]);
+  setShowArticleForm(false);
+  setEditingArticleId(null);
+  setGeneratedArticleContent("");
+
+  // Reset section state
+  setSections([]);
+  setShowSectionsPanel(false);
+  setNewSectionName("");
+  setEditingSectionId(null);
+  setEditingSectionName("");
+  setSectionMessage("");
+
+  setMessage("");
+
+  // Load articles and sections simultaneously
+  await Promise.all([
+    loadArticles(newsletter.id),
+    loadSections(newsletter.id),
+  ]);
+}
 
   // ==========================================
   // CREATE ARTICLE
@@ -737,94 +832,7 @@ async function saveGeneratedArticle(article) {
       setCreatingArticle(false);
     }
   }
-// ==========================================
-// GENERATE ARTICLE WITH AI
-// ==========================================
 
-async function generateArticleWithAI(article) {
-
-  if (!selectedNewsletter) return;
-
-  setGeneratingArticleId(article.id);
-  setEditingArticleId(null);
-  setGeneratedArticleContent("");
-  setMessage("");
-
-  try {
-
-    const data = await authenticatedFetch(
-      `/api/newsletters/${selectedNewsletter.id}/generate-article`,
-      {
-        method: "POST",
-        body: JSON.stringify({
-          heading: article.heading,
-          content: article.content,
-        }),
-      }
-    );
-
-    setGeneratedArticleContent(data.generated_content);
-
-    setEditingArticleId(article.id);
-
-  } catch (error) {
-
-    setMessage(error.message);
-
-  } finally {
-
-    setGeneratingArticleId(null);
-
-  }
-}
-// ==========================================
-// SAVE AI GENERATED ARTICLE
-// ==========================================
-
-async function saveGeneratedArticle(article) {
-
-  if (!selectedNewsletter) return;
-
-  const content = generatedArticleContent.trim();
-
-  if (content.length < 10) {
-    setMessage("Article content must contain at least 10 characters.");
-    return;
-  }
-
-  setSavingGeneratedArticle(true);
-  setMessage("");
-
-  try {
-
-    await authenticatedFetch(
-      `/api/articles/${article.id}`,
-      {
-        method: "PUT",
-        body: JSON.stringify({
-          heading: article.heading,
-          content,
-        }),
-      }
-    );
-
-    await loadArticles(selectedNewsletter.id);
-
-    setEditingArticleId(null);
-    setGeneratedArticleContent("");
-
-    setMessage("AI-generated article saved successfully!");
-
-  } catch (error) {
-
-    setMessage(error.message);
-
-  } finally {
-
-    setSavingGeneratedArticle(false);
-
-  }
-}
   // ==========================================
   // GENERATE INVITATION
   // ==========================================
@@ -1616,7 +1624,102 @@ useEffect(() => {
                       : "Unknown"}
                   </p>
                 </div>
+                {/* ==========================================
+    NEWSLETTER SECTION MANAGEMENT
+========================================== */}
 
+<div className="newsletter-sections">
+
+  <div className="section-header">
+
+    <div>
+      <h3>Newsletter Sections</h3>
+
+      <p className="sections-description">
+        Organize your newsletter into categories.
+      </p>
+    </div>
+
+    <button
+      type="button"
+      onClick={() => {
+        setShowSectionsPanel(!showSectionsPanel);
+      }}
+    >
+      {showSectionsPanel
+        ? "Hide Sections"
+        : "Manage Sections"}
+    </button>
+
+  </div>
+
+  {showSectionsPanel && (
+
+    <div className="sections-panel">
+
+      {loadingSections ? (
+
+        <p>Loading sections...</p>
+
+      ) : sections.length === 0 ? (
+
+        <div className="newsletter-empty">
+          <h3>No Sections Found</h3>
+          <p>Create sections to organize your newsletter.</p>
+        </div>
+
+      ) : (
+
+        <div className="sections-list">
+
+          {sections.map((section, index) => (
+
+            <div
+              key={section.id}
+              className="newsletter-section-item"
+            >
+
+              <div className="section-details">
+
+                <span className="section-position">
+                  {index + 1}
+                </span>
+
+                <strong>{section.name}</strong>
+
+              </div>
+
+              <span
+                className={
+                  section.is_visible
+                    ? "section-visibility visible"
+                    : "section-visibility hidden"
+                }
+              >
+                {section.is_visible
+                  ? "Visible"
+                  : "Hidden"}
+              </span>
+
+            </div>
+
+          ))}
+
+        </div>
+
+      )}
+
+      {sectionMessage && (
+        <p className="message">
+          {sectionMessage}
+        </p>
+      )}
+
+    </div>
+
+  )}
+
+</div>
                 {/* ARTICLES */}
 
                 <div className="articles-section">

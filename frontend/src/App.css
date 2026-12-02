@@ -1301,3 +1301,109 @@ input[type="checkbox"] {
   gap: 10px;
   margin-top: 12px;
 }
+/* ==========================================
+   NEWSLETTER SECTION MANAGEMENT
+========================================== */
+
+.newsletter-sections {
+  margin-top: 30px;
+  margin-bottom: 30px;
+  padding: 24px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+}
+
+.sections-description {
+  margin: 8px 0 0;
+  color: #64748b;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.sections-panel {
+  margin-top: 20px;
+  padding: 20px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+}
+
+.sections-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.newsletter-section-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 15px;
+  padding: 16px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+}
+
+.section-details {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.section-details strong {
+  overflow-wrap: anywhere;
+}
+
+.section-position {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  background: #eff6ff;
+  color: #2563eb;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.section-visibility {
+  padding: 7px 12px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.section-visibility.visible {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.section-visibility.hidden {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+/* RESPONSIVE SECTION MANAGEMENT */
+
+@media (max-width: 600px) {
+
+  .newsletter-sections {
+    padding: 15px;
+  }
+
+  .sections-panel {
+    padding: 12px;
+  }
+
+  .newsletter-section-item {
+    padding: 12px;
+    flex-wrap: wrap;
+  }
+
+}
