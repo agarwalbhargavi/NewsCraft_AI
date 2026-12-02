@@ -135,6 +135,20 @@ class NewsletterCreate(BaseModel):
 class ArticleCreate(BaseModel):
     heading: str = Field(min_length=3, max_length=200)
     content: str = Field(min_length=10)
+    
+class SectionCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=200)
+    
+class SectionRename(BaseModel):
+    name: str = Field(min_length=2, max_length=200)
+
+
+class SectionVisibility(BaseModel):
+    is_visible: bool
+
+
+class SectionReorder(BaseModel):
+    section_ids: list[UUID] = Field(min_length=1)
 # ============================================================
 # BASIC ENDPOINTS
 # ============================================================
@@ -1845,4 +1859,575 @@ async def update_article(
         "heading": result["heading"],
         "content": result["content"],
         "status": result["status"]
+    }
+    
+# ============================================================
+# NEWSLETTER SECTION MANAGEMENT
+# ============================================================
+
+def verify_newsletter_access(
+    connection,
+    newsletter_id,
+    user,
+    require_edit=False
+):
+
+    membership = connection.execute(
+        text("""
+            SELECT wm.role
+            FROM public.newsletters n
+
+            JOIN public.workspace_members wm
+                ON wm.workspace_id = n.workspace_id
+
+            WHERE n.id = :newsletter_id
+              AND wm.user_id = :user_id
+        """),
+        {
+            "newsletter_id": newsletter_id,
+            "user_id": UUID(user["id"])
+        }
+    ).mappings().first()
+
+    if not membership:
+        raise HTTPException(
+            status_code=404,
+            detail="Newsletter not found or access denied"
+        )
+
+    if require_edit and membership["role"] not in (
+        "admin", "editor"
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="Only admins and editors can manage sections"
+        )
+
+    return membership["role"]
+
+# ============================================================
+# LIST NEWSLETTER SECTIONS
+# ============================================================
+
+@app.get("/api/newsletters/{newsletter_id}/sections")
+async def list_newsletter_sections(
+    newsletter_id: UUID,
+    user=Depends(get_current_user)
+):
+
+    with engine.connect() as connection:
+
+        verify_newsletter_access(
+            connection,
+            newsletter_id,
+            user
+        )
+
+        sections = connection.execute(
+            text("""
+                SELECT
+                    id,
+                    newsletter_id,
+                    name,
+                    position,
+                    is_visible,
+                    created_at,
+                    updated_at
+
+                FROM public.newsletter_sections
+
+                WHERE newsletter_id = :newsletter_id
+
+                ORDER BY position ASC, id ASC
+            """),
+            {
+                "newsletter_id": newsletter_id
+            }
+        ).mappings().all()
+
+    return [
+        {
+            "id": str(section["id"]),
+            "newsletter_id": str(section["newsletter_id"]),
+            "name": section["name"],
+            "position": section["position"],
+            "is_visible": section["is_visible"],
+            "created_at": section["created_at"].isoformat(),
+            "updated_at": section["updated_at"].isoformat()
+        }
+        for section in sections
+    ]
+    
+# ============================================================
+# CREATE NEWSLETTER SECTION
+# ============================================================
+
+@app.post(
+    "/api/newsletters/{newsletter_id}/sections",
+    status_code=201
+)
+async def create_newsletter_section(
+    newsletter_id: UUID,
+    section: SectionCreate,
+    user=Depends(get_current_user)
+):
+
+    name = section.name.strip()
+
+    if len(name) < 2:
+        raise HTTPException(
+            status_code=422,
+            detail="Section name must contain at least 2 characters"
+        )
+
+    with engine.begin() as connection:
+
+        # Verify editing permissions.
+
+        verify_newsletter_access(
+            connection,
+            newsletter_id,
+            user,
+            require_edit=True
+        )
+
+        # Lock the newsletter row to prevent simultaneous
+        # section creation from assigning the same position.
+
+        connection.execute(
+            text("""
+                SELECT id
+                FROM public.newsletters
+                WHERE id = :newsletter_id
+                FOR UPDATE
+            """),
+            {"newsletter_id": newsletter_id}
+        )
+
+        # Check for duplicate section names.
+
+        existing = connection.execute(
+            text("""
+                SELECT id
+
+                FROM public.newsletter_sections
+
+                WHERE newsletter_id = :newsletter_id
+                  AND LOWER(TRIM(name)) = LOWER(:name)
+            """),
+            {
+                "newsletter_id": newsletter_id,
+                "name": name
+            }
+        ).first()
+
+        if existing:
+            raise HTTPException(
+                status_code=409,
+                detail="A section with this name already exists"
+            )
+
+        # Calculate the next available position.
+
+        next_position = connection.execute(
+            text("""
+                SELECT COALESCE(MAX(position), 0) + 1
+
+                FROM public.newsletter_sections
+
+                WHERE newsletter_id = :newsletter_id
+            """),
+            {
+                "newsletter_id": newsletter_id
+            }
+        ).scalar_one()
+
+        # Insert the new section.
+
+        created = connection.execute(
+            text("""
+                INSERT INTO public.newsletter_sections
+                (
+                    newsletter_id,
+                    name,
+                    position,
+                    is_visible
+                )
+
+                VALUES
+                (
+                    :newsletter_id,
+                    :name,
+                    :position,
+                    TRUE
+                )
+
+                RETURNING
+                    id,
+                    newsletter_id,
+                    name,
+                    position,
+                    is_visible,
+                    created_at,
+                    updated_at
+            """),
+            {
+                "newsletter_id": newsletter_id,
+                "name": name,
+                "position": next_position
+            }
+        ).mappings().one()
+
+    return {
+        "id": str(created["id"]),
+        "newsletter_id": str(created["newsletter_id"]),
+        "name": created["name"],
+        "position": created["position"],
+        "is_visible": created["is_visible"],
+        "created_at": created["created_at"].isoformat(),
+        "updated_at": created["updated_at"].isoformat()
+    }
+    
+# ============================================================
+# SECTION MANAGEMENT HELPER
+# ============================================================
+
+def lock_newsletter_for_edit(
+    connection,
+    newsletter_id,
+    user
+):
+
+    verify_newsletter_access(
+        connection,
+        newsletter_id,
+        user,
+        require_edit=True
+    )
+
+    newsletter = connection.execute(
+        text("""
+            SELECT id
+            FROM public.newsletters
+            WHERE id = :newsletter_id
+            FOR UPDATE
+        """),
+        {"newsletter_id": newsletter_id}
+    ).first()
+
+    if not newsletter:
+        raise HTTPException(
+            status_code=404,
+            detail="Newsletter not found"
+        )
+        
+# ============================================================
+# RENAME NEWSLETTER SECTION
+# ============================================================
+
+@app.patch(
+    "/api/newsletters/{newsletter_id}/sections/{section_id}/rename"
+)
+async def rename_newsletter_section(
+    newsletter_id: UUID,
+    section_id: UUID,
+    section: SectionRename,
+    user=Depends(get_current_user)
+):
+
+    name = section.name.strip()
+
+    if len(name) < 2:
+        raise HTTPException(
+            status_code=422,
+            detail="Section name is too short"
+        )
+
+    with engine.begin() as connection:
+
+        lock_newsletter_for_edit(
+            connection,
+            newsletter_id,
+            user
+        )
+
+        existing = connection.execute(
+            text("""
+                SELECT id
+                FROM public.newsletter_sections
+
+                WHERE newsletter_id = :newsletter_id
+                  AND id = :section_id
+            """),
+            {
+                "newsletter_id": newsletter_id,
+                "section_id": section_id
+            }
+        ).first()
+
+        if not existing:
+            raise HTTPException(
+                status_code=404,
+                detail="Section not found"
+            )
+
+        duplicate = connection.execute(
+            text("""
+                SELECT id
+                FROM public.newsletter_sections
+
+                WHERE newsletter_id = :newsletter_id
+                  AND LOWER(TRIM(name)) = LOWER(:name)
+                  AND id != :section_id
+            """),
+            {
+                "newsletter_id": newsletter_id,
+                "name": name,
+                "section_id": section_id
+            }
+        ).first()
+
+        if duplicate:
+            raise HTTPException(
+                status_code=409,
+                detail="A section with this name already exists"
+            )
+
+        connection.execute(
+            text("""
+                UPDATE public.newsletter_sections
+
+                SET name = :name,
+                    updated_at = NOW()
+
+                WHERE id = :section_id
+                  AND newsletter_id = :newsletter_id
+            """),
+            {
+                "name": name,
+                "section_id": section_id,
+                "newsletter_id": newsletter_id
+            }
+        )
+
+    return {
+        "message": "Section renamed successfully",
+        "id": str(section_id),
+        "name": name
+    }
+    
+# ============================================================
+# UPDATE SECTION VISIBILITY
+# ============================================================
+
+@app.patch(
+    "/api/newsletters/{newsletter_id}/sections/{section_id}/visibility"
+)
+async def update_section_visibility(
+    newsletter_id: UUID,
+    section_id: UUID,
+    section: SectionVisibility,
+    user=Depends(get_current_user)
+):
+
+    with engine.begin() as connection:
+
+        lock_newsletter_for_edit(
+            connection,
+            newsletter_id,
+            user
+        )
+
+        result = connection.execute(
+            text("""
+                UPDATE public.newsletter_sections
+
+                SET is_visible = :is_visible,
+                    updated_at = NOW()
+
+                WHERE id = :section_id
+                  AND newsletter_id = :newsletter_id
+
+                RETURNING id, name, is_visible
+            """),
+            {
+                "section_id": section_id,
+                "newsletter_id": newsletter_id,
+                "is_visible": section.is_visible
+            }
+        ).mappings().first()
+
+        if not result:
+            raise HTTPException(
+                status_code=404,
+                detail="Section not found"
+            )
+
+    return {
+        "message": "Section visibility updated successfully",
+        "id": str(result["id"]),
+        "name": result["name"],
+        "is_visible": result["is_visible"]
+    }
+    
+# ============================================================
+# DELETE NEWSLETTER SECTION
+# ============================================================
+
+@app.delete(
+    "/api/newsletters/{newsletter_id}/sections/{section_id}"
+)
+async def delete_newsletter_section(
+    newsletter_id: UUID,
+    section_id: UUID,
+    user=Depends(get_current_user)
+):
+
+    with engine.begin() as connection:
+
+        lock_newsletter_for_edit(
+            connection,
+            newsletter_id,
+            user
+        )
+
+        section = connection.execute(
+            text("""
+                SELECT id, name
+                FROM public.newsletter_sections
+
+                WHERE id = :section_id
+                  AND newsletter_id = :newsletter_id
+
+                FOR UPDATE
+            """),
+            {
+                "section_id": section_id,
+                "newsletter_id": newsletter_id
+            }
+        ).mappings().first()
+
+        if not section:
+            raise HTTPException(
+                status_code=404,
+                detail="Section not found"
+            )
+
+        article_count = connection.execute(
+            text("""
+                SELECT COUNT(*)
+                FROM public.articles
+
+                WHERE section_id = :section_id
+                  AND newsletter_id = :newsletter_id
+            """),
+            {
+                "section_id": section_id,
+                "newsletter_id": newsletter_id
+            }
+        ).scalar_one()
+
+        if article_count > 0:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    f"This section contains {article_count} "
+                    "article(s). Reassign them before deleting."
+                )
+            )
+
+        connection.execute(
+            text("""
+                DELETE FROM public.newsletter_sections
+
+                WHERE id = :section_id
+                  AND newsletter_id = :newsletter_id
+            """),
+            {
+                "section_id": section_id,
+                "newsletter_id": newsletter_id
+            }
+        )
+
+    return {
+        "message": "Section deleted successfully",
+        "id": str(section_id)
+    }
+    
+# ============================================================
+# REORDER NEWSLETTER SECTIONS
+# ============================================================
+
+@app.put("/api/newsletters/{newsletter_id}/sections/reorder")
+async def reorder_newsletter_sections(
+    newsletter_id: UUID,
+    order: SectionReorder,
+    user=Depends(get_current_user)
+):
+
+    with engine.begin() as connection:
+
+        lock_newsletter_for_edit(
+            connection,
+            newsletter_id,
+            user
+        )
+
+        existing_sections = connection.execute(
+            text("""
+                SELECT id
+                FROM public.newsletter_sections
+
+                WHERE newsletter_id = :newsletter_id
+            """),
+            {
+                "newsletter_id": newsletter_id
+            }
+        ).scalars().all()
+
+        existing_ids = set(existing_sections)
+        requested_ids = set(order.section_ids)
+
+        if len(order.section_ids) != len(requested_ids):
+            raise HTTPException(
+                status_code=422,
+                detail="Duplicate section IDs are not allowed"
+            )
+
+        if existing_ids != requested_ids:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    "Provide all section IDs belonging "
+                    "to this newsletter"
+                )
+            )
+
+        section_records = [
+            {
+                "section_id": section_id,
+                "newsletter_id": newsletter_id,
+                "position": position
+            }
+            for position, section_id in enumerate(
+                order.section_ids,
+                start=1
+            )
+        ]
+
+        connection.execute(
+            text("""
+                UPDATE public.newsletter_sections
+
+                SET position = :position,
+                    updated_at = NOW()
+
+                WHERE id = :section_id
+                  AND newsletter_id = :newsletter_id
+            """),
+            section_records
+        )
+
+    return {
+        "message": "Sections reordered successfully"
     }
