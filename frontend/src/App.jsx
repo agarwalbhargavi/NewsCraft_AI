@@ -89,6 +89,17 @@ const [reorderingSections, setReorderingSections] =
 
 const [sectionMessage, setSectionMessage] =
   useState("");
+
+const canManageSections = ["admin", "editor"].includes(
+  selectedWorkspace?.role
+);
+
+const sectionBusy =
+  loadingSections ||
+  creatingSection ||
+  updatingSection ||
+  deletingSectionId !== null ||
+  reorderingSections;
   // ==========================================
   // ARTICLES
   // ==========================================
@@ -104,7 +115,32 @@ const [savingGeneratedArticle, setSavingGeneratedArticle] = useState(false);
   const [showArticleForm, setShowArticleForm] = useState(false);
   const [creatingArticle, setCreatingArticle] = useState(false);
   const [loadingArticles, setLoadingArticles] = useState(false);
+// ==========================================
+// ARTICLE CATEGORIZATION
+// ==========================================
 
+const [articleCategoryDrafts, setArticleCategoryDrafts] =
+  useState({});
+
+const [savingArticleCategoryId, setSavingArticleCategoryId] =
+  useState(null);
+
+const [articleCategoryMessages, setArticleCategoryMessages] =
+  useState({});
+// ==========================================
+// AI ARTICLE CATEGORIZATION
+// ==========================================
+
+const [suggestingCategoryId, setSuggestingCategoryId] =
+  useState(null);
+
+const [aiCategorySuggestions, setAiCategorySuggestions] =
+  useState({});
+
+const [aiCategoryErrors, setAiCategoryErrors] =
+  useState({});
+
+const aiCategoryRequestId = useRef(0);
   // ==========================================
   // INVITATIONS
   // ==========================================
@@ -669,25 +705,557 @@ async function loadSections(newsletterId) {
 
   }
 }
-  // ==========================================
-  // LOAD ARTICLES
-  // ==========================================
 
-  async function loadArticles(newsletterId) {
-    setLoadingArticles(true);
+// ==========================================
+// CREATE NEWSLETTER SECTION
+// ==========================================
 
-    try {
-      const data = await authenticatedFetch(
-        `/api/newsletters/${newsletterId}/articles`
-      );
+async function createSection(event) {
 
-      setArticles(data);
-    } catch (error) {
-      setMessage(error.message);
-    } finally {
-      setLoadingArticles(false);
-    }
+  event.preventDefault();
+
+  if (
+    !selectedNewsletter ||
+    !canManageSections ||
+    sectionBusy
+  ) return;
+
+  const name = newSectionName.trim();
+
+  if (name.length < 2 || name.length > 200) {
+    setSectionMessage(
+      "Section name must contain 2 to 200 characters."
+    );
+    return;
   }
+
+  setCreatingSection(true);
+  setSectionMessage("");
+
+  try {
+
+    await authenticatedFetch(
+      `/api/newsletters/${selectedNewsletter.id}/sections`,
+      {
+        method: "POST",
+        body: JSON.stringify({ name }),
+      }
+    );
+
+    setNewSectionName("");
+
+    await loadSections(selectedNewsletter.id);
+
+  } catch (error) {
+
+    setSectionMessage(error.message);
+
+  } finally {
+
+    setCreatingSection(false);
+
+  }
+}
+// ==========================================
+// RENAME NEWSLETTER SECTION
+// ==========================================
+
+async function renameSection(sectionId) {
+
+  if (
+    !selectedNewsletter ||
+    !canManageSections ||
+    sectionBusy
+  ) return;
+
+  const name = editingSectionName.trim();
+
+  if (name.length < 2 || name.length > 200) {
+
+    setSectionMessage(
+      "Section name must contain 2 to 200 characters."
+    );
+
+    return;
+  }
+
+  setUpdatingSection(true);
+  setSectionMessage("");
+
+  try {
+
+    await authenticatedFetch(
+      `/api/newsletters/${selectedNewsletter.id}/sections/${sectionId}/rename`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ name }),
+      }
+    );
+
+    setEditingSectionId(null);
+    setEditingSectionName("");
+
+    await loadSections(selectedNewsletter.id);
+
+  } catch (error) {
+
+    setSectionMessage(error.message);
+
+  } finally {
+
+    setUpdatingSection(false);
+
+  }
+}
+// ==========================================
+// TOGGLE SECTION VISIBILITY
+// ==========================================
+
+async function toggleSectionVisibility(section) {
+
+  if (
+    !selectedNewsletter ||
+    !canManageSections ||
+    sectionBusy
+  ) return;
+
+  setUpdatingSection(true);
+  setSectionMessage("");
+
+  try {
+
+    await authenticatedFetch(
+      `/api/newsletters/${selectedNewsletter.id}/sections/${section.id}/visibility`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({
+          is_visible: !section.is_visible,
+        }),
+      }
+    );
+
+    await loadSections(selectedNewsletter.id);
+
+  } catch (error) {
+
+    setSectionMessage(error.message);
+
+  } finally {
+
+    setUpdatingSection(false);
+
+  }
+}
+// ==========================================
+// DELETE NEWSLETTER SECTION
+// ==========================================
+
+async function deleteSection(section) {
+
+  if (
+    !selectedNewsletter ||
+    !canManageSections ||
+    sectionBusy
+  ) return;
+
+  const confirmed = window.confirm(
+    `Are you sure you want to delete "${section.name}"?`
+  );
+
+  if (!confirmed) return;
+
+  setDeletingSectionId(section.id);
+  setSectionMessage("");
+
+  try {
+
+    await authenticatedFetch(
+      `/api/newsletters/${selectedNewsletter.id}/sections/${section.id}`,
+      {
+        method: "DELETE",
+      }
+    );
+
+    setEditingSectionId(null);
+    setEditingSectionName("");
+
+    await loadSections(selectedNewsletter.id);
+
+  } catch (error) {
+
+    setSectionMessage(error.message);
+
+  } finally {
+
+    setDeletingSectionId(null);
+
+  }
+}
+// ==========================================
+// REORDER NEWSLETTER SECTIONS
+// ==========================================
+
+async function moveSection(index, direction) {
+
+  if (
+    !selectedNewsletter ||
+    !canManageSections ||
+    sectionBusy
+  ) return;
+
+  const targetIndex = index + direction;
+
+  if (
+    targetIndex < 0 ||
+    targetIndex >= sections.length
+  ) return;
+
+  const reorderedSections = [...sections];
+
+  // Swap the two sections
+
+  [
+    reorderedSections[index],
+    reorderedSections[targetIndex]
+  ] = [
+    reorderedSections[targetIndex],
+    reorderedSections[index]
+  ];
+
+  const sectionIds = reorderedSections.map(
+    (section) => section.id
+  );
+
+  setReorderingSections(true);
+  setSectionMessage("");
+
+  try {
+
+    await authenticatedFetch(
+      `/api/newsletters/${selectedNewsletter.id}/sections/reorder`,
+      {
+        method: "PUT",
+        body: JSON.stringify({
+          section_ids: sectionIds,
+        }),
+      }
+    );
+
+    await loadSections(selectedNewsletter.id);
+
+  } catch (error) {
+
+    setSectionMessage(error.message);
+
+  } finally {
+
+    setReorderingSections(false);
+
+  }
+}
+// ==========================================
+// LOAD ARTICLES
+// ==========================================
+
+async function loadArticles(newsletterId) {
+
+  setLoadingArticles(true);
+
+  try {
+
+    const data = await authenticatedFetch(
+      `/api/newsletters/${newsletterId}/articles`
+    );
+
+    setArticles(data);
+
+    // Initialize category selections
+
+    const categoryDrafts = {};
+
+    data.forEach((article) => {
+
+      categoryDrafts[article.id] =
+        article.section_id || "";
+
+    });
+
+    setArticleCategoryDrafts(categoryDrafts);
+
+  } catch (error) {
+
+    setMessage(error.message);
+
+  } finally {
+
+    setLoadingArticles(false);
+
+  }
+}
+// ==========================================
+// SAVE ARTICLE CATEGORY
+// ==========================================
+
+async function saveArticleCategory(articleId) {
+
+  if (
+    !selectedNewsletter ||
+    !canManageSections ||
+    savingArticleCategoryId !== null
+  ) return;
+
+  const selectedSectionId =
+    articleCategoryDrafts[articleId] || null;
+
+  setSavingArticleCategoryId(articleId);
+
+  setArticleCategoryMessages((previous) => ({
+    ...previous,
+    [articleId]: "",
+  }));
+
+  try {
+
+    const data = await authenticatedFetch(
+      `/api/articles/${articleId}/section`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({
+          section_id: selectedSectionId,
+        }),
+      }
+    );
+
+    // Update the saved article in React state
+
+    setArticles((previousArticles) =>
+      previousArticles.map((article) =>
+        article.id === articleId
+          ? {
+              ...article,
+              section_id: data.section_id,
+            }
+          : article
+      )
+    );
+
+    setArticleCategoryDrafts((previous) => ({
+      ...previous,
+      [articleId]: data.section_id || "",
+    }));
+
+    setArticleCategoryMessages((previous) => ({
+      ...previous,
+      [articleId]:
+        "Category updated successfully!",
+    }));
+
+  } catch (error) {
+
+    setArticleCategoryMessages((previous) => ({
+      ...previous,
+      [articleId]: error.message,
+    }));
+
+  } finally {
+
+    setSavingArticleCategoryId(null);
+
+  }
+}
+// ==========================================
+// SUGGEST ARTICLE CATEGORY USING AI
+// ==========================================
+
+async function suggestArticleCategory(articleId) {
+
+  if (
+    !selectedNewsletter ||
+    !canManageSections ||
+    suggestingCategoryId !== null ||
+    savingArticleCategoryId !== null ||
+    sectionBusy
+  ) return;
+
+  const requestId = ++aiCategoryRequestId.current;
+
+  setSuggestingCategoryId(articleId);
+
+  // Clear previous errors
+
+  setAiCategoryErrors((previous) => ({
+    ...previous,
+    [articleId]: "",
+  }));
+
+  // Remove previous suggestion
+
+  setAiCategorySuggestions((previous) => {
+
+    const updated = { ...previous };
+
+    delete updated[articleId];
+
+    return updated;
+
+  });
+
+  try {
+
+    // Request AI recommendation from FastAPI
+
+    const data = await authenticatedFetch(
+      `/api/articles/${articleId}/suggest-category`,
+      {
+        method: "POST",
+      }
+    );
+
+    // Ignore outdated requests
+
+    if (requestId !== aiCategoryRequestId.current) {
+      return;
+    }
+
+    // Validate backend response
+
+    if (
+      !data ||
+      data.article_id !== articleId ||
+      typeof data.reason !== "string" ||
+      !(
+        data.section_id === null ||
+        typeof data.section_id === "string"
+      )
+    ) {
+      throw new Error(
+        "Invalid AI categorization response."
+      );
+    }
+
+    // Store AI recommendation
+
+    setAiCategorySuggestions((previous) => ({
+      ...previous,
+      [articleId]: data,
+    }));
+
+  } catch (error) {
+
+    if (requestId !== aiCategoryRequestId.current) {
+      return;
+    }
+
+    setAiCategoryErrors((previous) => ({
+      ...previous,
+      [articleId]: error.message,
+    }));
+
+  } finally {
+
+    if (requestId === aiCategoryRequestId.current) {
+
+      setSuggestingCategoryId(null);
+
+    }
+
+  }
+}
+// ==========================================
+// ACCEPT AI CATEGORY SUGGESTION
+// ==========================================
+
+function acceptCategorySuggestion(articleId) {
+
+  if (
+    !selectedNewsletter ||
+    !canManageSections ||
+    sectionBusy ||
+    savingArticleCategoryId !== null ||
+    suggestingCategoryId !== null
+  ) return;
+
+  const suggestion =
+    aiCategorySuggestions[articleId];
+
+  if (!suggestion || !suggestion.section_id) {
+    return;
+  }
+
+  // Verify that the suggested section still exists
+  // and is currently visible.
+
+  const validSection = sections.find(
+    (section) =>
+      section.id === suggestion.section_id &&
+      section.is_visible
+  );
+
+  if (!validSection) {
+
+    setAiCategoryErrors((previous) => ({
+      ...previous,
+      [articleId]:
+        "The suggested category is no longer available. Generate a new suggestion.",
+    }));
+
+    return;
+
+  }
+
+  // Update the category dropdown
+
+  setArticleCategoryDrafts((previous) => ({
+    ...previous,
+    [articleId]: suggestion.section_id,
+  }));
+
+  // Check whether the category is already saved
+
+  const article = articles.find(
+    (item) => item.id === articleId
+  );
+
+  setArticleCategoryMessages((previous) => ({
+    ...previous,
+    [articleId]:
+      article?.section_id === suggestion.section_id
+        ? "This category is already assigned."
+        : "AI suggestion accepted. Click Save Category to confirm.",
+  }));
+
+  // Remove the suggestion panel
+
+  dismissCategorySuggestion(articleId);
+
+}
+// ==========================================
+// DISMISS AI CATEGORY SUGGESTION
+// ==========================================
+
+function dismissCategorySuggestion(articleId) {
+
+  setAiCategorySuggestions((previous) => {
+
+    const updated = { ...previous };
+
+    delete updated[articleId];
+
+    return updated;
+
+  });
+
+  setAiCategoryErrors((previous) => {
+
+    const updated = { ...previous };
+
+    delete updated[articleId];
+
+    return updated;
+
+  });
+
+}
 // Generate newsletter article using Gemini AI
 async function generateArticleWithAI(article) {
   if (!selectedNewsletter) return;
@@ -742,7 +1310,9 @@ async function saveGeneratedArticle(article) {
     });
 
     await loadArticles(selectedNewsletter.id);
+    // Remove recommendations based on old article content
 
+    dismissCategorySuggestion(article.id);
     setEditingArticleId(null);
     setGeneratedArticleContent("");
 
@@ -764,6 +1334,15 @@ async function openNewsletter(newsletter) {
 
   // Reset article state
   setArticles([]);
+  setArticleCategoryDrafts({});
+  setArticleCategoryMessages({});
+  // Reset AI categorization state
+
+aiCategoryRequestId.current += 1;
+
+setSuggestingCategoryId(null);
+setAiCategorySuggestions({});
+setAiCategoryErrors({});
   setShowArticleForm(false);
   setEditingArticleId(null);
   setGeneratedArticleContent("");
@@ -1633,11 +2212,13 @@ useEffect(() => {
   <div className="section-header">
 
     <div>
+
       <h3>Newsletter Sections</h3>
 
       <p className="sections-description">
         Organize your newsletter into categories.
       </p>
+
     </div>
 
     <button
@@ -1647,8 +2228,10 @@ useEffect(() => {
       }}
     >
       {showSectionsPanel
-        ? "Hide Sections"
-        : "Manage Sections"}
+        ? "Close Sections"
+        : canManageSections
+        ? "Manage Sections"
+        : "View Sections"}
     </button>
 
   </div>
@@ -1657,6 +2240,79 @@ useEffect(() => {
 
     <div className="sections-panel">
 
+      {/* SECTION SUMMARY */}
+
+      <div className="sections-summary">
+
+        <span>
+          Total: <strong>{sections.length}</strong>
+        </span>
+
+        <span>
+          Visible:{" "}
+          <strong>
+            {
+              sections.filter(
+                (section) => section.is_visible
+              ).length
+            }
+          </strong>
+        </span>
+
+        <span>
+          Hidden:{" "}
+          <strong>
+            {
+              sections.filter(
+                (section) => !section.is_visible
+              ).length
+            }
+          </strong>
+        </span>
+
+      </div>
+
+      {/* ADD NEW SECTION */}
+
+      {canManageSections && (
+
+        <form
+          className="add-section-form"
+          onSubmit={createSection}
+        >
+
+          <input
+            type="text"
+            placeholder="Enter new section name..."
+            aria-label="New section name"
+            value={newSectionName}
+            onChange={(event) =>
+              setNewSectionName(event.target.value)
+            }
+            minLength={2}
+            maxLength={200}
+            disabled={sectionBusy}
+            required
+          />
+
+          <button
+            type="submit"
+            disabled={
+              sectionBusy ||
+              newSectionName.trim().length < 2
+            }
+          >
+            {creatingSection
+              ? "Adding..."
+              : "+ Add Section"}
+          </button>
+
+        </form>
+
+      )}
+
+      {/* LOADING STATE */}
+
       {loadingSections ? (
 
         <p>Loading sections...</p>
@@ -1664,8 +2320,15 @@ useEffect(() => {
       ) : sections.length === 0 ? (
 
         <div className="newsletter-empty">
+
           <h3>No Sections Found</h3>
-          <p>Create sections to organize your newsletter.</p>
+
+          <p>
+            {canManageSections
+              ? "Create a section to organize your newsletter."
+              : "No newsletter sections are available."}
+          </p>
+
         </div>
 
       ) : (
@@ -1679,15 +2342,40 @@ useEffect(() => {
               className="newsletter-section-item"
             >
 
+              {/* SECTION NAME AND POSITION */}
+
               <div className="section-details">
 
                 <span className="section-position">
                   {index + 1}
                 </span>
 
-                <strong>{section.name}</strong>
+                {editingSectionId === section.id ? (
+
+                  <input
+                    className="section-rename-input"
+                    type="text"
+                    aria-label="Rename section"
+                    value={editingSectionName}
+                    onChange={(event) =>
+                      setEditingSectionName(
+                        event.target.value
+                      )
+                    }
+                    maxLength={200}
+                    disabled={sectionBusy}
+                    autoFocus
+                  />
+
+                ) : (
+
+                  <strong>{section.name}</strong>
+
+                )}
 
               </div>
+
+              {/* SECTION VISIBILITY */}
 
               <span
                 className={
@@ -1701,6 +2389,137 @@ useEffect(() => {
                   : "Hidden"}
               </span>
 
+              {/* ADMIN AND EDITOR ACTIONS */}
+
+              {canManageSections && (
+
+                <div className="section-actions">
+
+                  {editingSectionId === section.id ? (
+
+                    <>
+
+                      <button
+                        type="button"
+                        className="section-save-btn"
+                        onClick={() =>
+                          renameSection(section.id)
+                        }
+                        disabled={
+                          sectionBusy ||
+                          editingSectionName.trim().length < 2
+                        }
+                      >
+                        Save
+                      </button>
+
+                      <button
+                        type="button"
+                        className="secondary-btn"
+                        onClick={() => {
+                          setEditingSectionId(null);
+                          setEditingSectionName("");
+                        }}
+                        disabled={sectionBusy}
+                      >
+                        Cancel
+                      </button>
+
+                    </>
+
+                  ) : (
+
+                    <>
+
+                      {/* MOVE UP */}
+
+                      <button
+                        type="button"
+                        className="section-move-btn"
+                        title="Move section up"
+                        aria-label={`Move ${section.name} up`}
+                        disabled={
+                          index === 0 ||
+                          sectionBusy
+                        }
+                        onClick={() =>
+                          moveSection(index, -1)
+                        }
+                      >
+                        ↑
+                      </button>
+
+                      {/* MOVE DOWN */}
+
+                      <button
+                        type="button"
+                        className="section-move-btn"
+                        title="Move section down"
+                        aria-label={`Move ${section.name} down`}
+                        disabled={
+                          index === sections.length - 1 ||
+                          sectionBusy
+                        }
+                        onClick={() =>
+                          moveSection(index, 1)
+                        }
+                      >
+                        ↓
+                      </button>
+
+                      {/* RENAME */}
+
+                      <button
+                        type="button"
+                        className="secondary-btn"
+                        disabled={sectionBusy}
+                        onClick={() => {
+                          setEditingSectionId(section.id);
+                          setEditingSectionName(section.name);
+                          setSectionMessage("");
+                        }}
+                      >
+                        Rename
+                      </button>
+
+                      {/* HIDE / SHOW */}
+
+                      <button
+                        type="button"
+                        className="section-toggle-btn"
+                        disabled={sectionBusy}
+                        onClick={() =>
+                          toggleSectionVisibility(section)
+                        }
+                      >
+                        {section.is_visible
+                          ? "Hide"
+                          : "Show"}
+                      </button>
+
+                      {/* DELETE */}
+
+                      <button
+                        type="button"
+                        className="section-delete-btn"
+                        disabled={sectionBusy}
+                        onClick={() =>
+                          deleteSection(section)
+                        }
+                      >
+                        {deletingSectionId === section.id
+                          ? "Deleting..."
+                          : "Delete"}
+                      </button>
+
+                    </>
+
+                  )}
+
+                </div>
+
+              )}
+
             </div>
 
           ))}
@@ -1709,10 +2528,14 @@ useEffect(() => {
 
       )}
 
+      {/* SECTION MESSAGE */}
+
       {sectionMessage && (
-        <p className="message">
+
+        <p className="message" role="status">
           {sectionMessage}
         </p>
+
       )}
 
     </div>
@@ -1813,7 +2636,336 @@ useEffect(() => {
 <p className="article-content">
   {article.content}
 </p>
+{/* ==========================================
+    ARTICLE CATEGORIZATION
+========================================== */}
 
+<div className="article-category-panel">
+
+  <label className="article-category-label">
+    Newsletter Category
+  </label>
+
+  {canManageSections ? (
+
+    <>
+
+      <div className="article-category-controls">
+
+        <select
+          aria-label={`Category for ${article.heading}`}
+          value={
+            articleCategoryDrafts[article.id] ??
+            article.section_id ??
+            ""
+          }
+          onChange={(event) => {
+
+            setArticleCategoryDrafts((previous) => ({
+              ...previous,
+              [article.id]: event.target.value,
+            }));
+
+            setArticleCategoryMessages((previous) => ({
+              ...previous,
+              [article.id]: "",
+            }));
+
+          }}
+          disabled={
+            loadingSections ||
+            sectionBusy ||
+            savingArticleCategoryId !== null
+          }
+        >
+
+          <option value="">
+            -- Uncategorized --
+          </option>
+
+          {sections.map((section) => (
+
+            <option
+              key={section.id}
+              value={section.id}
+            >
+
+              {section.name}
+
+              {!section.is_visible
+                ? " (Hidden)"
+                : ""}
+
+            </option>
+
+          ))}
+
+        </select>
+
+        <button
+          type="button"
+          onClick={() =>
+            saveArticleCategory(article.id)
+          }
+          disabled={
+            loadingSections ||
+            sectionBusy ||
+            savingArticleCategoryId !== null ||
+            (
+              articleCategoryDrafts[article.id] ??
+              article.section_id ??
+              ""
+            ) === (article.section_id || "")
+          }
+        >
+
+          {savingArticleCategoryId === article.id
+            ? "Saving..."
+            : "Save Category"}
+
+        </button>
+
+      </div>
+
+    </>
+
+  ) : (
+
+    <p className="article-category-readonly">
+
+      {
+        sections.find(
+          (section) =>
+            section.id === article.section_id
+        )?.name || "Uncategorized"
+      }
+
+    </p>
+
+  )}
+{/* ==========================================
+    AI CATEGORY SUGGESTION
+========================================== */}
+
+{canManageSections && (
+
+  <div className="ai-category-section">
+
+    {/* AI SUGGESTION BUTTON */}
+
+    <button
+      type="button"
+      className="ai-category-btn"
+      onClick={() =>
+        suggestArticleCategory(article.id)
+      }
+      disabled={
+        sectionBusy ||
+        suggestingCategoryId !== null ||
+        savingArticleCategoryId !== null ||
+        generatingArticleId !== null ||
+        savingGeneratedArticle ||
+        !sections.some(
+          (section) => section.is_visible
+        )
+      }
+    >
+
+      {suggestingCategoryId === article.id
+        ? "✨ Analyzing Article..."
+        : "✨ AI Suggest Category"}
+
+    </button>
+
+    {/* AI RECOMMENDATION PANEL */}
+
+    {aiCategorySuggestions[article.id] && (
+
+      <div className="ai-category-suggestion">
+
+        <div className="ai-category-header">
+
+          <span className="ai-category-icon">
+            ✨
+          </span>
+
+          <h4>AI Category Recommendation</h4>
+
+        </div>
+
+        {aiCategorySuggestions[article.id].section_id ? (
+
+          <>
+
+            <p className="ai-category-name">
+
+              {
+                sections.find(
+                  (section) =>
+                    section.id ===
+                    aiCategorySuggestions[article.id].section_id
+                )?.name ||
+                aiCategorySuggestions[article.id].section_name
+              }
+
+            </p>
+
+            <p className="ai-category-reason">
+
+              <strong>Reason: </strong>
+
+              {
+                aiCategorySuggestions[article.id].reason
+              }
+
+            </p>
+
+            <div className="ai-category-actions">
+
+              <button
+                type="button"
+                className="accept-category-btn"
+                onClick={() =>
+                  acceptCategorySuggestion(article.id)
+                }
+                disabled={
+                  sectionBusy ||
+                  savingArticleCategoryId !== null ||
+                  suggestingCategoryId !== null ||
+                  !sections.some(
+                    (section) =>
+                      section.id ===
+                      aiCategorySuggestions[article.id].section_id &&
+                      section.is_visible
+                  )
+                }
+              >
+
+                ✓ Accept Suggestion
+
+              </button>
+
+              <button
+                type="button"
+                className="secondary-btn"
+                onClick={() =>
+                  dismissCategorySuggestion(article.id)
+                }
+              >
+
+                Dismiss
+
+              </button>
+
+            </div>
+
+          </>
+
+        ) : (
+
+          <>
+
+            <p className="ai-category-no-match">
+
+              No suitable category found.
+
+            </p>
+
+            <p className="ai-category-reason">
+
+              {
+                aiCategorySuggestions[article.id].reason
+              }
+
+            </p>
+
+            <button
+              type="button"
+              className="secondary-btn"
+              onClick={() =>
+                dismissCategorySuggestion(article.id)
+              }
+            >
+
+              Dismiss
+
+            </button>
+
+          </>
+
+        )}
+
+      </div>
+
+    )}
+
+    {/* AI CATEGORIZATION ERROR */}
+
+    {aiCategoryErrors[article.id] && (
+
+      <p
+        className="ai-category-error"
+        role="alert"
+      >
+
+        {aiCategoryErrors[article.id]}
+
+      </p>
+
+    )}
+
+  </div>
+
+)}
+  {/* CURRENT SAVED CATEGORY */}
+
+  <div className="article-category-status">
+
+    <span
+      className={
+        article.section_id
+          ? "category-badge assigned"
+          : "category-badge unassigned"
+      }
+    >
+
+      {article.section_id
+        ? "Categorized"
+        : "Uncategorized"}
+
+    </span>
+
+    {sections.find(
+      (section) =>
+        section.id === article.section_id
+    )?.is_visible === false && (
+
+      <span className="category-badge hidden-category">
+
+        Hidden Section
+
+      </span>
+
+    )}
+
+  </div>
+
+  {/* SUCCESS OR ERROR MESSAGE */}
+
+  {articleCategoryMessages[article.id] && (
+
+    <p
+      className="message"
+      role="status"
+    >
+
+      {articleCategoryMessages[article.id]}
+
+    </p>
+
+  )}
+
+</div>
 {/* AI ARTICLE GENERATION */}
 
 {["admin", "editor"].includes(selectedWorkspace.role) && (
@@ -1823,9 +2975,10 @@ useEffect(() => {
       type="button"
       onClick={() => generateArticleWithAI(article)}
       disabled={
-        generatingArticleId !== null ||
-        savingGeneratedArticle
-      }
+  generatingArticleId !== null ||
+  savingGeneratedArticle ||
+  suggestingCategoryId !== null
+}
     >
       {generatingArticleId === article.id
         ? "✨ Generating..."

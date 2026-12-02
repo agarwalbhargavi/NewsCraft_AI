@@ -1407,3 +1407,395 @@ input[type="checkbox"] {
   }
 
 }
+/* ==========================================
+   INTERACTIVE SECTION MANAGEMENT
+========================================== */
+
+.sections-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 20px;
+  padding: 14px 16px;
+  margin-bottom: 20px;
+  background: #eff6ff;
+  border: 1px solid #dbeafe;
+  border-radius: 8px;
+  color: #475569;
+  font-size: 14px;
+}
+
+.sections-summary strong {
+  color: #2563eb;
+}
+
+/* ADD SECTION FORM */
+
+.add-section-form {
+  display: flex;
+  flex-direction: row;
+  gap: 12px;
+  margin: 0 0 24px;
+}
+
+.add-section-form input {
+  flex: 1;
+  min-width: 0;
+  background: #ffffff;
+}
+
+.add-section-form button {
+  white-space: nowrap;
+}
+
+/* SECTION ROW */
+
+.newsletter-section-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 14px;
+}
+
+.section-details {
+  min-width: 0;
+}
+
+/* SECTION ACTION BUTTONS */
+
+.section-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.section-actions button {
+  padding: 8px 11px;
+  font-size: 12px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+
+/* REORDER BUTTONS */
+
+.section-move-btn {
+  min-width: 30px;
+  background: #e2e8f0;
+  color: #334155;
+  font-weight: bold;
+}
+
+.section-move-btn:hover:not(:disabled) {
+  background: #cbd5e1;
+}
+
+/* RENAME INPUT */
+
+.section-rename-input {
+  width: 100%;
+  min-width: 0;
+  padding: 9px 10px;
+  font-size: 14px;
+  border: 1px solid #93c5fd;
+}
+
+/* SAVE BUTTON */
+
+.section-save-btn {
+  background: #059669;
+}
+
+.section-save-btn:hover:not(:disabled) {
+  background: #047857;
+}
+
+/* VISIBILITY BUTTON */
+
+.section-toggle-btn {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.section-toggle-btn:hover:not(:disabled) {
+  background: #fde68a;
+}
+
+/* DELETE BUTTON */
+
+.section-delete-btn {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.section-delete-btn:hover:not(:disabled) {
+  background: #fecaca;
+}
+
+/* RESPONSIVE DESIGN */
+
+@media (max-width: 900px) {
+
+  .newsletter-section-item {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .section-actions {
+    grid-column: 1 / -1;
+  }
+
+}
+
+@media (max-width: 600px) {
+
+  .add-section-form {
+    flex-direction: column;
+  }
+
+  .sections-summary {
+    gap: 12px;
+  }
+
+  .section-actions {
+    gap: 6px;
+  }
+
+  .section-actions button {
+    padding: 8px 10px;
+  }
+
+}
+/* ==========================================
+   ARTICLE CATEGORIZATION
+========================================== */
+
+.article-category-panel {
+  margin-top: 20px;
+  margin-bottom: 20px;
+  padding: 18px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+}
+
+.article-category-label {
+  display: block;
+  margin-bottom: 12px;
+  color: #334155;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.article-category-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.article-category-controls select {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  padding: 12px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+.article-category-controls button {
+  white-space: nowrap;
+  padding: 12px 18px;
+}
+
+.article-category-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.category-badge {
+  display: inline-block;
+  padding: 6px 12px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.category-badge.assigned {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.category-badge.unassigned {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.category-badge.hidden-category {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.article-category-readonly {
+  margin: 8px 0;
+  color: #334155;
+  font-weight: 500;
+}
+
+/* RESPONSIVE DESIGN */
+
+@media (max-width: 600px) {
+
+  .article-category-controls {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .article-category-controls button {
+    width: 100%;
+  }
+
+  .article-category-panel {
+    padding: 14px;
+  }
+
+}
+/* ==========================================
+   AI ARTICLE CATEGORIZATION
+========================================== */
+
+.ai-category-section {
+  margin-top: 14px;
+  margin-bottom: 14px;
+}
+
+.ai-category-btn {
+  background: linear-gradient(
+    135deg,
+    #6366f1,
+    #7c3aed
+  );
+  color: white;
+  border: none;
+  border-radius: 8px;
+  padding: 10px 16px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.2s ease,
+              transform 0.2s ease;
+}
+
+.ai-category-btn:hover:not(:disabled) {
+  opacity: 0.9;
+  transform: translateY(-1px);
+}
+
+.ai-category-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.ai-category-suggestion {
+  margin-top: 14px;
+  padding: 18px;
+  border: 1px solid #c4b5fd;
+  border-left: 4px solid #7c3aed;
+  border-radius: 10px;
+  background: #f5f3ff;
+}
+
+.ai-category-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.ai-category-header h4 {
+  margin: 0;
+  color: #5b21b6;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.ai-category-icon {
+  font-size: 18px;
+}
+
+.ai-category-name {
+  color: #4c1d95;
+  font-size: 17px;
+  font-weight: 700;
+  margin: 10px 0;
+}
+
+.ai-category-reason {
+  color: #475569;
+  font-size: 14px;
+  line-height: 1.6;
+  margin: 10px 0 16px;
+  overflow-wrap: anywhere;
+}
+
+.ai-category-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.accept-category-btn {
+  background: #16a34a;
+  color: white;
+  border: none;
+  border-radius: 7px;
+  padding: 10px 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.accept-category-btn:hover:not(:disabled) {
+  background: #15803d;
+}
+
+.accept-category-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.ai-category-no-match {
+  font-weight: 600;
+  color: #92400e;
+  background: #fef3c7;
+  border-radius: 6px;
+  padding: 10px;
+}
+
+.ai-category-error {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  padding: 10px 12px;
+  border-radius: 7px;
+  font-size: 14px;
+  margin-top: 12px;
+}
+
+@media (max-width: 600px) {
+
+  .ai-category-actions {
+    flex-direction: column;
+  }
+
+  .ai-category-actions button {
+    width: 100%;
+  }
+
+  .ai-category-btn {
+    width: 100%;
+  }
+
+}
