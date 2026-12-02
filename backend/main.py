@@ -108,6 +108,27 @@ class InvitationCreate(BaseModel):
     email: EmailStr
     role: str
 
+# ============================================================
+# DEFAULT NEWSLETTER SECTIONS
+# ============================================================
+
+DEFAULT_NEWSLETTER_SECTIONS = [
+    "IEEE Activities",
+    "Technical Talks",
+    "Industry Visit",
+    "MoU Signed by the Department",
+    "FDP/Seminar/Workshop Attended by Faculty",
+    "FDP/SDP Organized by Department",
+    "NSS Activities",
+    "Faculty Awards/Achievements",
+    "Student Awards/Achievements",
+    "Publications",
+    "Faculty as Reviewer",
+    "Faculty Interaction with Outside World",
+    "Faculty Certifications/Courses Completed"
+]
+
+
 class NewsletterCreate(BaseModel):
     title: str = Field(min_length=3, max_length=200)
 
@@ -752,6 +773,38 @@ async def create_newsletter(
         )
 
         created = result.mappings().one()
+
+        # Initialize default newsletter sections.
+
+        section_records = [
+            {
+                "newsletter_id": created["id"],
+                "name": section_name,
+                "position": position
+            }
+            for position, section_name in enumerate(
+                DEFAULT_NEWSLETTER_SECTIONS,
+                start=1
+            )
+        ]
+
+        connection.execute(
+            text("""
+                INSERT INTO public.newsletter_sections
+                    (
+                        newsletter_id,
+                        name,
+                        position
+                    )
+                VALUES
+                    (
+                        :newsletter_id,
+                        :name,
+                        :position
+                    )
+            """),
+            section_records
+        )
 
     return {
         "id": str(created["id"]),
