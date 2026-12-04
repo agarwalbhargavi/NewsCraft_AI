@@ -141,6 +141,48 @@ const [aiCategoryErrors, setAiCategoryErrors] =
   useState({});
 
 const aiCategoryRequestId = useRef(0);
+// ==========================================
+// BULK ARTICLE CATEGORIZATION
+// ==========================================
+
+const [selectedArticleIds, setSelectedArticleIds] =
+  useState([]);
+
+const [bulkCategorizing, setBulkCategorizing] =
+  useState(false);
+
+const [bulkProgress, setBulkProgress] =
+  useState({
+    completed: 0,
+    total: 0,
+    successful: 0,
+    failed: 0,
+  });
+
+const [bulkCategoryMessage, setBulkCategoryMessage] =
+  useState("");
+  // ==========================================
+// ARTICLE CATEGORIZATION STATISTICS
+// ==========================================
+
+const totalArticleCount = articles.length;
+
+const categorizedArticleCount = articles.filter(
+  (article) => Boolean(article.section_id)
+).length;
+
+const uncategorizedArticleCount =
+  totalArticleCount - categorizedArticleCount;
+
+const selectedArticleCount =
+  selectedArticleIds.length;
+
+const categorizationPercentage =
+  totalArticleCount === 0
+    ? 0
+    : Math.round(
+        (categorizedArticleCount / totalArticleCount) * 100
+      );
   // ==========================================
   // INVITATIONS
   // ==========================================
@@ -1256,6 +1298,86 @@ function dismissCategorySuggestion(articleId) {
   });
 
 }
+// ==========================================
+// SELECT OR DESELECT INDIVIDUAL ARTICLE
+// ==========================================
+
+function toggleArticleSelection(articleId) {
+
+  if (!canManageSections || bulkCategorizing) return;
+
+  setSelectedArticleIds((previous) =>
+
+    previous.includes(articleId)
+
+      ? previous.filter(
+          (id) => id !== articleId
+        )
+
+      : [...previous, articleId]
+
+  );
+
+  setBulkCategoryMessage("");
+
+}
+
+
+// ==========================================
+// SELECT ALL ARTICLES
+// ==========================================
+
+function selectAllArticles() {
+
+  if (!canManageSections || bulkCategorizing) return;
+
+  setSelectedArticleIds(
+    articles.map((article) => article.id)
+  );
+
+  setBulkCategoryMessage("");
+
+}
+
+
+// ==========================================
+// SELECT UNCATEGORIZED ARTICLES
+// ==========================================
+
+function selectUncategorizedArticles() {
+
+  if (!canManageSections || bulkCategorizing) return;
+
+  const uncategorizedIds = articles
+
+    .filter(
+      (article) => !article.section_id
+    )
+
+    .map(
+      (article) => article.id
+    );
+
+  setSelectedArticleIds(uncategorizedIds);
+
+  setBulkCategoryMessage("");
+
+}
+
+
+// ==========================================
+// CLEAR ARTICLE SELECTION
+// ==========================================
+
+function clearArticleSelection() {
+
+  if (bulkCategorizing) return;
+
+  setSelectedArticleIds([]);
+
+  setBulkCategoryMessage("");
+
+}
 // Generate newsletter article using Gemini AI
 async function generateArticleWithAI(article) {
   if (!selectedNewsletter) return;
@@ -1343,6 +1465,20 @@ aiCategoryRequestId.current += 1;
 setSuggestingCategoryId(null);
 setAiCategorySuggestions({});
 setAiCategoryErrors({});
+// Reset bulk categorization state
+
+setSelectedArticleIds([]);
+
+setBulkCategorizing(false);
+
+setBulkProgress({
+  completed: 0,
+  total: 0,
+  successful: 0,
+  failed: 0,
+});
+
+setBulkCategoryMessage("");
   setShowArticleForm(false);
   setEditingArticleId(null);
   setGeneratedArticleContent("");
@@ -2562,6 +2698,164 @@ useEffect(() => {
                       </button>
                     )}
                   </div>
+                  {/* ==========================================
+    ARTICLE CATEGORIZATION STATISTICS
+========================================== */}
+
+{!loadingArticles && articles.length > 0 && (
+
+  <div className="article-statistics">
+
+    <div className="article-stat-card">
+
+      <span>Total Articles</span>
+
+      <strong>
+        {totalArticleCount}
+      </strong>
+
+    </div>
+
+    <div className="article-stat-card categorized">
+
+      <span>Categorized</span>
+
+      <strong>
+        {categorizedArticleCount}
+      </strong>
+
+    </div>
+
+    <div className="article-stat-card uncategorized">
+
+      <span>Uncategorized</span>
+
+      <strong>
+        {uncategorizedArticleCount}
+      </strong>
+
+    </div>
+
+    <div className="article-stat-card completion">
+
+      <span>Completion</span>
+
+      <strong>
+        {categorizationPercentage}%
+      </strong>
+
+    </div>
+
+  </div>
+
+)}
+
+
+{/* ==========================================
+    BULK ARTICLE SELECTION TOOLBAR
+========================================== */}
+
+{canManageSections &&
+  !loadingArticles &&
+  articles.length > 0 && (
+
+  <div className="bulk-category-toolbar">
+
+    <div className="bulk-toolbar-header">
+
+      <div>
+
+        <h4>Bulk Article Categorization</h4>
+
+        <p>
+          Select multiple articles to organize them
+          together.
+        </p>
+
+      </div>
+
+      <span className="bulk-selection-count">
+
+        {selectedArticleCount} of{" "}
+        {totalArticleCount} selected
+
+      </span>
+
+    </div>
+
+    <div className="bulk-selection-actions">
+
+      <button
+        type="button"
+        className="secondary-btn"
+        onClick={selectAllArticles}
+        disabled={
+          bulkCategorizing ||
+          selectedArticleCount === totalArticleCount
+        }
+      >
+
+        Select All
+
+      </button>
+
+      <button
+        type="button"
+        className="secondary-btn"
+        onClick={selectUncategorizedArticles}
+        disabled={
+          bulkCategorizing ||
+          uncategorizedArticleCount === 0
+        }
+      >
+
+        Select Uncategorized
+
+      </button>
+
+      <button
+        type="button"
+        className="secondary-btn"
+        onClick={clearArticleSelection}
+        disabled={
+          bulkCategorizing ||
+          selectedArticleCount === 0
+        }
+      >
+
+        Clear Selection
+
+      </button>
+
+    </div>
+
+    {selectedArticleCount > 0 && (
+
+      <div className="bulk-selected-info">
+
+        <strong>
+          {selectedArticleCount}
+        </strong>
+
+        {" "}article(s) ready for bulk categorization.
+
+      </div>
+
+    )}
+
+    {bulkCategoryMessage && (
+
+      <p className="message" role="status">
+
+        {bulkCategoryMessage}
+
+      </p>
+
+    )}
+
+  </div>
+
+)}
 
                   {/* ADD ARTICLE FORM */}
 
@@ -2619,12 +2913,39 @@ useEffect(() => {
                   ) : (
                     <div className="article-list">
                       {articles.map((article) => (
-                        <div
-                          key={article.id}
-                          className="article-item"
-                        >
-                          <div className="article-item-header">
-                            <h3>{article.heading}</h3>
+<div
+  key={article.id}
+  className={
+    selectedArticleIds.includes(article.id)
+      ? "article-item article-selected"
+      : "article-item"
+  }
+>
+
+  <div className="article-item-header">
+
+    <div className="article-heading-group">
+
+      {canManageSections && (
+
+        <input
+          type="checkbox"
+          className="article-select-checkbox"
+          checked={
+            selectedArticleIds.includes(article.id)
+          }
+          onChange={() =>
+            toggleArticleSelection(article.id)
+          }
+          disabled={bulkCategorizing}
+          aria-label={`Select article: ${article.heading}`}
+        />
+
+      )}
+
+      <h3>{article.heading}</h3>
+
+    </div>
 
                             <span className="newsletter-status">
                               {article.status}

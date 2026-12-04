@@ -1799,3 +1799,184 @@ input[type="checkbox"] {
   }
 
 }
+/* ==========================================
+   ARTICLE CATEGORIZATION STATISTICS
+========================================== */
+
+.article-statistics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin: 20px 0;
+}
+
+.article-stat-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #f8fafc;
+}
+
+.article-stat-card span {
+  color: #64748b;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.article-stat-card strong {
+  color: #1e293b;
+  font-size: 28px;
+}
+
+.article-stat-card.categorized {
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+}
+
+.article-stat-card.categorized strong {
+  color: #15803d;
+}
+
+.article-stat-card.uncategorized {
+  background: #fffbeb;
+  border-color: #fde68a;
+}
+
+.article-stat-card.uncategorized strong {
+  color: #b45309;
+}
+
+.article-stat-card.completion {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+}
+
+.article-stat-card.completion strong {
+  color: #2563eb;
+}
+
+
+/* ==========================================
+   BULK CATEGORIZATION TOOLBAR
+========================================== */
+
+.bulk-category-toolbar {
+  margin: 20px 0;
+  padding: 20px;
+  border: 1px solid #c7d2fe;
+  border-radius: 12px;
+  background: #f8faff;
+}
+
+.bulk-toolbar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.bulk-toolbar-header h4 {
+  margin: 0 0 6px;
+  color: #3730a3;
+  font-size: 17px;
+}
+
+.bulk-toolbar-header p {
+  margin: 0;
+  color: #64748b;
+  font-size: 14px;
+}
+
+.bulk-selection-count {
+  padding: 8px 14px;
+  background: #e0e7ff;
+  color: #3730a3;
+  border-radius: 20px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.bulk-selection-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.bulk-selected-info {
+  margin-top: 16px;
+  padding: 12px;
+  background: #eef2ff;
+  border-radius: 8px;
+  color: #4338ca;
+  font-size: 14px;
+}
+
+
+/* ==========================================
+   ARTICLE SELECTION
+========================================== */
+
+.article-heading-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.article-heading-group h3 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.article-select-checkbox {
+  width: 19px;
+  height: 19px;
+  min-width: 19px;
+  margin: 0;
+  cursor: pointer;
+  accent-color: #6366f1;
+}
+
+.article-item.article-selected {
+  border-color: #818cf8;
+  background: #fafaff;
+  box-shadow: 0 0 0 1px #818cf8;
+}
+
+
+/* ==========================================
+   RESPONSIVE DESIGN
+========================================== */
+
+@media (max-width: 768px) {
+
+  .article-statistics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+}
+
+@media (max-width: 480px) {
+
+  .bulk-selection-actions {
+    flex-direction: column;
+  }
+
+  .bulk-selection-actions button {
+    width: 100%;
+  }
+
+  .article-stat-card {
+    padding: 12px;
+  }
+
+  .article-stat-card strong {
+    font-size: 23px;
+  }
+
+}
